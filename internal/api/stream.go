@@ -34,11 +34,15 @@ func (c *Client) Stream(ctx context.Context, path string, handle func(SSEEvent))
 	req.Header.Set("X-Reevit-Client", "reevit-cli")
 
 	// The default client has a 30s timeout — streams must not.
-	resp, err := (&http.Client{}).Do(req)
+	resp, err := (&http.Client{CheckRedirect: NoRedirect}).Do(req)
 	if err != nil {
 		return fmt.Errorf("open stream: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return redirectError(resp)
+	}
 
 	if resp.StatusCode >= 400 {
 		// The body says why: `invalid_api_key` and `too_many_connections` are
