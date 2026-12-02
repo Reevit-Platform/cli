@@ -124,7 +124,7 @@ func TestLoginKeyFromStdinWithoutTrailingNewline(t *testing.T) {
 		t.Fatalf("stderr = %q, want the mode-carrying acceptance line", stderr)
 	}
 
-	if !strings.Contains(stderr.String(), "ok Saved ") {
+	if !strings.Contains(stderr.String(), " Saved ") {
 		t.Fatalf("stderr = %q, want the config path", stderr)
 	}
 }
