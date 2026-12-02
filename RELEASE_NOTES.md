@@ -1,4 +1,4 @@
-# Unreleased
+# 0.8.0 — 2026-12-02
 
 The output of `init`, `doctor`, `login` and `trigger` is now a checklist. A
 step that went well is one line. A step with a warning or a failure stays open
