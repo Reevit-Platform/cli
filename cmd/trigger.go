@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Reevit-Platform/cli/internal/api"
 	"github.com/Reevit-Platform/cli/internal/scaffold"
+	"github.com/Reevit-Platform/cli/internal/ui"
 )
 
 // Magic simulator amounts — mirrors the backend's stub-provider MagicOutcomes
@@ -46,7 +48,7 @@ var (
 )
 
 var triggerCmd = &cobra.Command{
-	Use:   "trigger <event>",
+	Use:   "trigger [event]",
 	Short: "Fire a test event by driving the sandbox simulator",
 	Long: `Creates a real test-mode payment against the simulator connection using the
 documented magic amount for the requested outcome, so every downstream event
@@ -57,8 +59,25 @@ Supported events, with the magic amount each one uses:
 	Example: `  reevit trigger payment.succeeded
   reevit trigger payment.timeout
   reevit trigger payment.failed --currency NGN`,
-	Args: exactArgs(1),
+	Args: func(cmd *cobra.Command, args []string) error {
+		// No event is a question on a terminal and a usage error anywhere
+		// else, where there is nobody to ask.
+		if len(args) == 0 && isInteractiveInput(cmd.InOrStdin()) {
+			return nil
+		}
+
+		return exactArgs(1)(cmd, args)
+	},
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 0 {
+			picked, err := pickTriggerEvent(cmd)
+			if err != nil {
+				return err
+			}
+
+			args = []string{picked}
+		}
+
 		event := strings.ToLower(strings.TrimSpace(args[0]))
 
 		amount, ok := triggerAmounts[event]
@@ -101,17 +120,20 @@ Supported events, with the magic amount each one uses:
 		// The line is unconditional: api.BootstrapResult reports no "created"
 		// flag, so the CLI cannot tell a fresh simulator from an existing one
 		// without an API change that is out of this plan's scope.
-		fmt.Fprintln(notice, sty.err.Step("Using the sandbox simulator"))
+		steps := stepsOf(cmd, cmd.ErrOrStderr(), sty.err)
+		defer steps.Close()
+
+		steps.Working("Simulator", "Using the sandbox simulator — no real money moves")
 
 		paymentID, status, err := triggerSimulatorEvent(cmd.Context(), c, event, amount, triggerCurrency)
 		if err != nil {
 			return err
 		}
 
-		fmt.Fprintln(notice, sty.err.Success("Triggered "+event))
-		fmt.Fprintln(notice, "  "+sty.err.Note(fmt.Sprintf(
-			"payment %s created through the sandbox simulator (status: %s)", paymentID, status)))
-		fmt.Fprintln(notice, "  "+sty.err.Note("the outcome resolves asynchronously; watch it land with:"))
+		steps.Finish("Simulator", "sandbox, no real money moves")
+		steps.Line("Triggered", fmt.Sprintf("%s · payment %s (status: %s)", event, paymentID, status))
+		fmt.Fprintln(notice)
+		fmt.Fprintln(notice, sty.err.Note("the outcome resolves asynchronously; watch it land with:"))
 		fmt.Fprintln(notice, sty.err.Command("reevit listen --forward-to "+localWebhookURL()))
 		fmt.Fprintln(notice, sty.err.Command("reevit payments list"))
 
@@ -132,6 +154,41 @@ Supported events, with the magic amount each one uses:
 
 		return nil
 	},
+}
+
+// triggerEventHints says what each event does to the payment, for the picker.
+var triggerEventHints = map[string]string{
+	"payment.succeeded":          "the payment goes through",
+	"payment.failed":             "the provider declines it",
+	"payment.insufficient_funds": "the payer has too little money",
+	"payment.timeout":            "the provider never answers",
+	"payment.provider_downtime":  "the provider is down",
+}
+
+// pickTriggerEvent asks which event to fire when `reevit trigger` was run
+// with none. The list is the same one the unknown-event error prints.
+func pickTriggerEvent(cmd *cobra.Command) (string, error) {
+	names := triggerEventNames()
+	options := make([]ui.Option, 0, len(names))
+
+	for _, name := range names {
+		label := name
+		if hint := triggerEventHints[name]; hint != "" {
+			label = fmt.Sprintf("%-28s %s", name, hint)
+		}
+
+		options = append(options, ui.Option{Label: label, Value: name})
+	}
+
+	picked, err := ui.Pick(
+		cmd.Context(), cmd.InOrStdin(), cmd.ErrOrStderr(),
+		"Which event?", options, ui.Accessible(false),
+	)
+	if errors.Is(err, ui.ErrCancelled) {
+		return "", ExitError{Code: 130, Err: err}
+	}
+
+	return picked, err
 }
 
 // triggerDocument is `reevit trigger --json`.

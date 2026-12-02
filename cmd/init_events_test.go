@@ -26,17 +26,17 @@ func TestPrintSetupEventAnswersEveryRunningLine(t *testing.T) {
 		{
 			name:  "bootstrap running",
 			event: setup.Event{Stage: "bootstrap", Status: "running", Detail: "configuring Reevit test mode"},
-			want:  []string{"> Configuring Reevit test mode…"},
+			want:  []string{"o  Sandbox         Configuring Reevit test mode…"},
 		},
 		{
 			name:  "bootstrap complete",
 			event: setup.Event{Stage: "bootstrap", Status: "complete", Detail: "test project ready"},
-			want:  []string{"ok Reevit test mode configured"},
+			want:  []string{"ok Sandbox         Reevit test mode configured"},
 		},
 		{
 			name:  "install running names the installer only",
 			event: setup.Event{Stage: "install", Status: "running", Detail: "pnpm add @reevit/node"},
-			want:  []string{"> Installing dependencies (pnpm)…"},
+			want:  []string{"o  Install         Installing dependencies (pnpm)…"},
 		},
 		{
 			name: "install complete answers it and keeps the log path",
@@ -44,7 +44,7 @@ func TestPrintSetupEventAnswersEveryRunningLine(t *testing.T) {
 				Stage: "install", Status: "complete",
 				Detail: "pnpm add @reevit/node", LogPath: "/tmp/install.log",
 			},
-			want: []string{"ok Dependencies installed (pnpm)", "- log retained at /tmp/install.log"},
+			want: []string{"ok Install         Dependencies installed (pnpm) · log retained at /tmp/install.log"},
 		},
 		{
 			name:   "install failure stays silent because Apply returns the error",
@@ -54,12 +54,12 @@ func TestPrintSetupEventAnswersEveryRunningLine(t *testing.T) {
 		{
 			name:  "verify running",
 			event: setup.Event{Stage: "verify", Status: "running", Detail: "checking project credentials against the sandbox"},
-			want:  []string{"> Verifying project credentials against the sandbox…"},
+			want:  []string{"o  Verify          Verifying project credentials against the sandbox…"},
 		},
 		{
 			name:  "verify complete",
 			event: setup.Event{Stage: "verify", Status: "complete", Detail: "sandbox verification passed"},
-			want:  []string{"ok Project credentials verified against the sandbox"},
+			want:  []string{"ok Verify          Project credentials verified against the sandbox"},
 		},
 		{
 			name:   "manifest bookkeeping stays silent",
@@ -79,7 +79,7 @@ func TestPrintSetupEventAnswersEveryRunningLine(t *testing.T) {
 
 			// The zero Styler is the ASCII, no-colour rendering, so the
 			// assertions read as the text a plain terminal shows.
-			printSetupEvent(&out, ui.Styler{}, tc.event)
+			printSetupEvent(ui.NewSteps(&out, ui.Styler{}, ui.StepsOptions{}), tc.event)
 
 			got := out.String()
 

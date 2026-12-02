@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"time"
@@ -19,13 +20,15 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Reevit-Platform/cli/internal/api"
+	"github.com/Reevit-Platform/cli/internal/config"
 	"github.com/Reevit-Platform/cli/internal/scaffold"
 	"github.com/Reevit-Platform/cli/internal/ui"
 )
 
 var (
-	listenForwardTo string
-	listenSecret    string
+	listenForwardTo   string
+	listenAllowRemote bool
+	listenSecret      string
 )
 
 // healthyStreamAge is how long a stream must have run before a drop counts as
@@ -75,6 +78,10 @@ fallback is ephemeral.`,
 	RunE: func(cmd *cobra.Command, _ []string) error {
 		if listenForwardTo == "" {
 			return fmt.Errorf("--forward-to is required, e.g. --forward-to http://localhost:3000/webhooks")
+		}
+
+		if err := validateForwardTo(listenForwardTo, listenAllowRemote); err != nil {
+			return err
 		}
 
 		c, err := client()
@@ -187,6 +194,41 @@ fallback is ephemeral.`,
 			}
 		}
 	},
+}
+
+// remoteForwardError is the refusal to forward to another machine. It carries
+// its own next step so the error printer shows the flag that allows it.
+type remoteForwardError struct{ host string }
+
+func (e remoteForwardError) Error() string {
+	return fmt.Sprintf("--forward-to points at %s, which is not this machine", e.host)
+}
+
+func (remoteForwardError) Hint() string {
+	return "use a localhost URL, or pass --allow-remote if you mean to send signed events there"
+}
+
+// validateForwardTo checks where listen is about to send signed events.
+//
+// The command is described as forwarding to a local endpoint, and every event
+// it sends is signed with the project's webhook secret. A mistyped or pasted
+// URL would deliver that stream, validly signed, to somebody else's server, so
+// anything that is not this machine needs --allow-remote to say it was meant.
+func validateForwardTo(raw string, allowRemote bool) error {
+	target, err := url.Parse(raw)
+	if err != nil || target.Host == "" || (target.Scheme != "http" && target.Scheme != "https") {
+		return fmt.Errorf("--forward-to must be an http or https URL, e.g. --forward-to http://localhost:3000/webhooks")
+	}
+
+	if target.User != nil {
+		return fmt.Errorf("--forward-to must not contain a username or password")
+	}
+
+	if allowRemote || config.IsLoopbackHost(target.Hostname()) {
+		return nil
+	}
+
+	return remoteForwardError{host: target.Hostname()}
 }
 
 // listenSecretSource is what the header needs to say about signing. Resolution
@@ -525,6 +567,7 @@ func SignBody(secret string, body []byte) string {
 
 func init() {
 	listenCmd.Flags().StringVar(&listenForwardTo, "forward-to", "", "local endpoint to POST events to (required)")
+	listenCmd.Flags().BoolVar(&listenAllowRemote, "allow-remote", false, "allow --forward-to to point at another machine")
 	listenCmd.Flags().StringVar(&listenSecret, "secret", "", "override the signing secret")
 	listenCmd.Flags().StringVar(&listenSecret, "signing-secret", "", "override the signing secret")
 	// Two flags for one variable is a compatibility alias, not a choice the

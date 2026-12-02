@@ -31,10 +31,10 @@ A test-mode key is what reevit init, reevit listen and reevit trigger want.
 When you are ready for live traffic, create a live key in
 Dashboard → Developers → API keys and store it with:
 
-    reevit login --key <live_key>
+    reevit login --key -
 
-Passing "-" reads the key from stdin instead, which keeps it out of your shell
-history. Keys are stored in your user config with owner-only permissions.`,
+"-" reads the key from stdin, so it never reaches your shell history or the
+process list. Keys are stored in your user config with owner-only permissions.`,
 	Example: `  reevit login                     # browser pairing, test-mode key
   reevit login --no-browser        # print the URL instead of opening it
   reevit login --key -             # read a key from stdin, not your history`,
@@ -120,11 +120,16 @@ history. Keys are stored in your user config with owner-only permissions.`,
 			return err
 		}
 
-		sty := styleOf(cmd).err
-		out := noticeStream(cmd)
+		label := saved.Mode
+		if label == "live" {
+			// A live key moves real money, so the one place it is confirmed
+			// says so in capitals.
+			label = "LIVE"
+		}
 
-		fmt.Fprintln(out, sty.Success(fmt.Sprintf("Key accepted (%s mode)", saved.Mode)))
-		fmt.Fprintln(out, "  "+sty.Note("saved to "+shortenHome(p)))
+		steps := stepsOf(cmd, cmd.ErrOrStderr(), styleOf(cmd).err)
+		steps.Line("Key", fmt.Sprintf("accepted (%s mode)", label))
+		steps.Line("Saved", shortenHome(p))
 
 		if jsonOut, _ := outputMode(cmd); jsonOut {
 			// The reduced form: this path knows the key and the mode derived

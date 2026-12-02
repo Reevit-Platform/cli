@@ -257,14 +257,14 @@ func TestExplicitBaseURLWinsOverTheAlias(t *testing.T) {
 	t.Setenv("REEVIT_API_URL", "")
 	t.Setenv("REEVIT_MODE", "")
 
-	write(t, dir, `{"base_url":"http://real","api_url":"http://alias"}`)
+	write(t, dir, `{"base_url":"https://real","api_url":"https://alias"}`)
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("load: %v", err)
 	}
 
-	if cfg.BaseURL != "http://real" {
+	if cfg.BaseURL != "https://real" {
 		t.Fatalf("BaseURL = %q — the canonical key must win over the alias, "+
 			"otherwise a stale api_url silently overrides the value the user meant", cfg.BaseURL)
 	}
@@ -275,7 +275,7 @@ func TestEnvStillWinsOverTheAlias(t *testing.T) {
 	t.Setenv("REEVIT_CONFIG", filepath.Join(dir, "config.json"))
 	t.Setenv("REEVIT_API_KEY", "")
 	t.Setenv("REEVIT_MODE", "")
-	t.Setenv("REEVIT_API_URL", "http://from-env")
+	t.Setenv("REEVIT_API_URL", "https://from-env")
 
 	write(t, dir, `{"api_url":"http://from-file"}`)
 
@@ -284,7 +284,7 @@ func TestEnvStillWinsOverTheAlias(t *testing.T) {
 		t.Fatalf("load: %v", err)
 	}
 
-	if cfg.BaseURL != "http://from-env" {
+	if cfg.BaseURL != "https://from-env" {
 		t.Fatalf("BaseURL = %q, want the env override — accepting the alias must not "+
 			"promote a file value above REEVIT_API_URL", cfg.BaseURL)
 	}

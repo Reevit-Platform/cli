@@ -15,6 +15,7 @@ Examples:
   reevit listen --forward-to http://localhost:8000/webhooks/reevit --signing-secret whsec_...
 
 Flags:
+      --allow-remote            allow --forward-to to point at another machine
       --forward-to string       local endpoint to POST events to (required)
   -h, --help                    help for listen
       --signing-secret string   override the signing secret

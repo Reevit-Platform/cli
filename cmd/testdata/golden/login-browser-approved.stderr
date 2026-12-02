@@ -6,9 +6,10 @@ Reevit login
 
 o Waiting for approval..
 
-ok Logged in to Acme as CLI (host)
-  - test-mode key · scopes: payments:read, payments:write, webhooks:read, webhooks:write
-  - saved to <CONFIG>
+ok Approve         approved in the dashboard
+ok Account         Acme as CLI (host)
+ok Key             test-mode key · scopes: payments:read, payments:write, webhooks:read, webhooks:write
+ok Saved           <CONFIG>
 
 Next
     cd your-project && reevit init

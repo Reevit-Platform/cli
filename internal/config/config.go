@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -162,6 +164,10 @@ func Load() (Config, error) {
 
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 
+	if err := ValidateBaseURL(cfg.BaseURL); err != nil {
+		return cfg, err
+	}
+
 	// The key decides the mode. The backend resolves an API-key principal's
 	// mode from the key itself and ignores X-Reevit-Mode (it is only read for
 	// session principals), so a file or env value that disagrees is a lie the
@@ -185,6 +191,64 @@ func Load() (Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// ValidateBaseURL checks the API base URL before a key is sent to it.
+//
+// Every request carries the API key in a header, so this setting decides who
+// receives the key. It exists for local development and staging; unchecked, a
+// typo in REEVIT_API_URL or in the config file sends a live key over plain
+// http, or to a URL with someone's credentials embedded in it.
+//
+// Plain http is accepted for loopback hosts only, where there is no network to
+// read it from. Credentials, a query string and a fragment are refused: none
+// of them mean anything in a base URL.
+func ValidateBaseURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return fmt.Errorf("the API URL %q is not a URL — check REEVIT_API_URL and base_url in your config", redactURL(raw))
+	}
+
+	if parsed.User != nil {
+		return errors.New("the API URL must not contain a username or password — check REEVIT_API_URL and base_url in your config")
+	}
+
+	if parsed.RawQuery != "" || parsed.Fragment != "" {
+		return errors.New("the API URL must not contain a query string or fragment — check REEVIT_API_URL and base_url in your config")
+	}
+
+	switch {
+	case parsed.Scheme == "https":
+		return nil
+	case parsed.Scheme == "http" && IsLoopbackHost(parsed.Hostname()):
+		return nil
+	}
+
+	return fmt.Errorf(
+		"the API URL must use https (got %s://%s) — plain http is allowed for localhost only, because your API key is sent with every request",
+		parsed.Scheme, parsed.Host)
+}
+
+// IsLoopbackHost reports whether host is this machine: localhost, or a
+// loopback IP literal. A name that merely starts with "localhost" is not.
+func IsLoopbackHost(host string) bool {
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+
+	ip := net.ParseIP(host)
+
+	return ip != nil && ip.IsLoopback()
+}
+
+// redactURL drops anything after the scheme and host from a string that did
+// not parse, so an error message cannot echo a credential back.
+func redactURL(raw string) string {
+	if at := strings.LastIndex(raw, "@"); at >= 0 {
+		return "…" + raw[at:]
+	}
+
+	return raw
 }
 
 // ModeFromKey reports the mode a Reevit API key belongs to, mirroring the rule
@@ -243,6 +307,13 @@ func Save(cfg Config) (string, error) {
 
 	if err := os.WriteFile(p, raw, 0o600); err != nil {
 		return "", fmt.Errorf("write %s: %w", p, err)
+	}
+
+	// WriteFile's mode only applies when it creates the file. A config that
+	// already existed with wider permissions (an older version, a restored
+	// backup, a hand-made file) would keep them with the key now inside.
+	if err := os.Chmod(p, 0o600); err != nil {
+		return "", fmt.Errorf("restrict %s: %w", p, err)
 	}
 
 	return p, nil

@@ -100,8 +100,8 @@ repository happens to contain stale lockfiles.
 | `reevit init` | Detects the framework, router, source layout, and installer; creates project test credentials; configures the simulator/origin; installs SDKs; writes env and runnable integration files; and performs API-level payment/checkout verification. `--yes` accepts the recommendation without prompts; `--goal`/`--target` customize it |
 | `reevit doctor [--app-url url] [--webhook-url url] [--strict] [--e2e]` | Verifies the manifest, scoped project credentials, simulator, allowed origin, env, generated files, running checkout route, and signed/tampered webhook behavior. Exits **3** when it finds problems, so CI can tell a failed check from a failed command |
 | `reevit payments list [--status s] [--limit n]` | Recent payments in the current mode |
-| `reevit trigger <event>` | Fire a test event by creating a **real** sandbox payment through the simulator |
-| `reevit listen --forward-to <url>` | Stream live test-mode events to a local endpoint, signed like production |
+| `reevit trigger [event]` | Fire a test event by creating a **real** sandbox payment through the simulator. Without an event it asks which one (on a terminal) |
+| `reevit listen --forward-to <url>` | Stream live test-mode events to a local endpoint, signed like production. The URL must be on this machine unless you pass `--allow-remote` |
 | `reevit completion <shell>` | Print a completion script for bash, zsh, fish, or PowerShell |
 
 Every command accepts `--no-color`. See [Colour and glyphs](#colour-and-glyphs)
@@ -279,6 +279,10 @@ runs, not after it.
 Env vars override the config file: `REEVIT_API_KEY`, `REEVIT_API_URL`
 (default `https://api.reevit.io`), `REEVIT_MODE` (`test`|`live`, default
 `test`), `REEVIT_CONFIG` (config file path).
+
+The API URL must be `https`. Plain `http` is accepted for `localhost` only,
+because your key is sent with every request. The CLI does not follow a
+redirect from the API, for the same reason.
 
 Env-supplied values stay ephemeral: they are overlaid onto what `Load` returns
 but are never written back to `~/.config/reevit/config.json`. A `REEVIT_API_KEY`

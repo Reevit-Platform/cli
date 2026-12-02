@@ -168,6 +168,33 @@ func PromptOrigin(
 	return origin, nil
 }
 
+// Option is one entry in a picker: what is shown, and what choosing it means.
+type Option struct {
+	Label string
+	Value string
+}
+
+// Pick asks the user to choose one of options.
+func Pick(ctx context.Context, in io.Reader, out io.Writer, title string, options []Option, accessible bool) (string, error) {
+	choices := make([]huh.Option[string], 0, len(options))
+	for _, option := range options {
+		choices = append(choices, huh.NewOption(option.Label, option.Value))
+	}
+
+	picked := ""
+	if len(options) > 0 {
+		picked = options[0].Value
+	}
+
+	if err := runForm(ctx, in, out, accessible,
+		huh.NewSelect[string]().Title(title).Options(choices...).Value(&picked),
+	); err != nil {
+		return "", err
+	}
+
+	return picked, nil
+}
+
 func runForm(ctx context.Context, in io.Reader, out io.Writer, accessible bool, fields ...huh.Field) error {
 	form := huh.NewForm(huh.NewGroup(fields...)).
 		WithInput(in).

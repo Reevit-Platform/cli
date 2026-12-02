@@ -23,7 +23,22 @@ type Client struct {
 }
 
 func New(cfg config.Config) *Client {
-	return &Client{cfg: cfg, http: &http.Client{Timeout: 30 * time.Second}}
+	return &Client{cfg: cfg, http: &http.Client{Timeout: 30 * time.Second, CheckRedirect: NoRedirect}}
+}
+
+// NoRedirect stops the client at the first redirect.
+//
+// The key travels in X-Reevit-Key. net/http strips Authorization and Cookie
+// when a redirect leaves the original host, but forwards every other header,
+// so a redirect would carry the key to wherever it pointed. The API does not
+// redirect; one that appears is reported, not followed.
+func NoRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+// redirectError describes a 3xx the client refused to follow.
+func redirectError(resp *http.Response) error {
+	return fmt.Errorf(
+		"the API answered with a redirect (%d) — the CLI does not follow redirects, because your key would go with them; check REEVIT_API_URL",
+		resp.StatusCode)
 }
 
 func (c *Client) Mode() string { return c.cfg.Mode }
@@ -192,6 +207,10 @@ func (c *Client) Do(ctx context.Context, req Request, out any) error {
 		return fmt.Errorf("request %s %s: %w", method, req.Path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
+
+	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
+		return redirectError(resp)
+	}
 
 	raw, err := io.ReadAll(resp.Body)
 	if err != nil {

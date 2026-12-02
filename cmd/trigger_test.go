@@ -220,9 +220,9 @@ func TestTriggerPutsOnlyThePaymentIDOnStdout(t *testing.T) {
 	}
 
 	for _, want := range []string{
-		"> Using the sandbox simulator\n",
-		"ok Triggered payment.succeeded\n",
-		"- payment pay_01JQTEST created through the sandbox simulator (status: pending)\n",
+		"o  Simulator       Using the sandbox simulator — no real money moves\n",
+		"ok Simulator       sandbox, no real money moves\n",
+		"ok Triggered       payment.succeeded · payment pay_01JQTEST (status: pending)\n",
 		"- the outcome resolves asynchronously; watch it land with:\n",
 		"reevit listen --forward-to http://localhost:3000/api/webhooks/reevit\n",
 		"reevit payments list\n",
