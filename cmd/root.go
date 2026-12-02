@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
 	"github.com/Reevit-Platform/cli/internal/api"
@@ -332,6 +333,38 @@ func styleOf(cmd *cobra.Command) styles {
 			IsTerminal: isTerminalWriter(cmd.ErrOrStderr()), GOOS: runtime.GOOS,
 		}),
 	}
+}
+
+// stepsOf builds the checklist renderer for one run's conversation stream.
+//
+// It rewrites the active line in place only when that stream is a real
+// terminal that takes colour. Colour off means no escape sequences of any
+// kind, and accessible mode means a screen reader is listening, which reads a
+// rewritten line again every time it changes.
+func stepsOf(cmd *cobra.Command, out io.Writer, sty ui.Styler) *ui.Steps {
+	_, quiet := outputMode(cmd)
+
+	return newSteps(out, sty, quiet)
+}
+
+// loudStepsOf is stepsOf for a command whose checklist is not narration.
+// `init` asks "Apply these changes?" about the plan it has just listed and
+// then changes the project, so --quiet must not hide either.
+func loudStepsOf(out io.Writer, sty ui.Styler) *ui.Steps {
+	return newSteps(out, sty, false)
+}
+
+func newSteps(out io.Writer, sty ui.Styler, quiet bool) *ui.Steps {
+
+	live, width := false, 0
+
+	if file, ok := out.(*os.File); ok && isTerminalWriter(out) && sty.Color() && !ui.Accessible(false) {
+		if w, _, err := term.GetSize(file.Fd()); err == nil && w >= 40 {
+			live, width = true, w
+		}
+	}
+
+	return ui.NewSteps(out, sty, ui.StepsOptions{Live: live, Quiet: quiet, Width: width})
 }
 
 // StderrStyler builds the styler for the real process stderr. main.go needs it

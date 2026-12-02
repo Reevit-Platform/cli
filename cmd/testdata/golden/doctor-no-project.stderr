@@ -1,10 +1,6 @@
-
-Credentials
-  ok API key configured (test mode)
-  ok key authenticates against <API>
-
-Project
-  x no project detected here — run doctor from your project root
+ok Credentials     API key configured (test mode) · key authenticates against <API>
+x  Project
+|   x  no project detected here — run doctor from your project root
 
 1 problem.
 Fix the x items above and run `reevit doctor` again.

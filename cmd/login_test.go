@@ -120,11 +120,11 @@ func TestLoginKeyFromStdinWithoutTrailingNewline(t *testing.T) {
 	// The confirmation is conversation, so it lands on stderr. It has to say
 	// both that the key was accepted and which mode it turned out to be:
 	// "saved" alone leaves the user guessing whether they pasted a live key.
-	if !strings.Contains(stderr.String(), "Key accepted (test mode)") {
+	if !strings.Contains(stderr.String(), "accepted (test mode)") {
 		t.Fatalf("stderr = %q, want the mode-carrying acceptance line", stderr)
 	}
 
-	if !strings.Contains(stderr.String(), "saved to ") {
+	if !strings.Contains(stderr.String(), "ok Saved ") {
 		t.Fatalf("stderr = %q, want the config path", stderr)
 	}
 }
@@ -181,7 +181,7 @@ func TestLoginRecordsLiveModeForALiveKey(t *testing.T) {
 		t.Fatalf("config = %s, want live mode", raw)
 	}
 
-	if !strings.Contains(stderr.String(), "(live mode)") {
+	if !strings.Contains(stderr.String(), "(LIVE mode)") {
 		t.Fatalf("stderr = %q, want the live label", stderr)
 	}
 }

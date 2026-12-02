@@ -138,7 +138,7 @@ func TestInitFreshNextProjectAndIdempotentRerun(t *testing.T) {
 		"Project credentials verified against the sandbox",
 		// Anchored to whole lines: "Next" on its own would be satisfied by
 		// the "Found Next.js" detection line above it.
-		"\nFiles\n",
+		"\nok Files\n",
 		"\nNext\n",
 		"You are in test mode. Live keys: reevit login --help",
 	} {

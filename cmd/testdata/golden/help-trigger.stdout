@@ -10,7 +10,7 @@ Supported events, with the magic amount each one uses:
   payment.provider_downtime    4004
 
 Usage:
-  reevit trigger <event> [flags]
+  reevit trigger [event] [flags]
 
 Examples:
   reevit trigger payment.succeeded

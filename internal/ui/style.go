@@ -51,6 +51,8 @@ const (
 	glyphNote    = "–" // U+2013
 	glyphStep    = "→" // U+2192
 	glyphPending = "○" // U+25CB
+	glyphActive  = "◆" // U+25C6
+	glyphRail    = "│" // U+2502
 
 	asciiSuccess = "ok"
 	asciiFailure = "x"
@@ -58,6 +60,8 @@ const (
 	asciiNote    = "-"
 	asciiStep    = ">"
 	asciiPending = "o"
+	asciiActive  = "*"
+	asciiRail    = "|"
 )
 
 // DefaultWidth is the column at which prose wraps. Commands and URLs are never

@@ -84,7 +84,12 @@ be inserted into an existing page using an idempotent marked block.`,
 			return fmt.Errorf("--overwrite and --fresh cannot be used together")
 		}
 
-		printDetectedProject(out, sty.err, project)
+		steps := loudStepsOf(out, sty.err)
+		// An error returned from anywhere below must not land on the active
+		// line, and a step that never finished must not be reported as done.
+		defer steps.Close()
+
+		printDetectedProject(out, sty.err, steps, project)
 
 		telemetry.SetContext(string(project.Stack), nil)
 
@@ -120,11 +125,11 @@ be inserted into an existing page using an idempotent marked block.`,
 				}
 				switch {
 				case accountName != "":
-					fmt.Fprintf(out, "\n%s\n", sty.err.Success("Signed in to "+accountName))
+					steps.Line("Account", accountName)
 				case accountID != "":
-					fmt.Fprintf(out, "\n%s\n", sty.err.Success("Signed in to organization "+accountID))
+					steps.Line("Account", "organization "+accountID)
 				default:
-					fmt.Fprintf(out, "\n%s\n", sty.err.Success(fmt.Sprintf("Signed in to Reevit (%s mode)", cfg.Mode)))
+					steps.Line("Account", fmt.Sprintf("signed in (%s mode)", cfg.Mode))
 				}
 			}
 		}
@@ -230,9 +235,7 @@ be inserted into an existing page using an idempotent marked block.`,
 		if initDryRun {
 			return printPlan(cmd.OutOrStdout(), sty.out, resolved)
 		}
-		if err := printMutationPlan(out, sty.err, resolved); err != nil {
-			return err
-		}
+		printMutationPlan(steps, resolved)
 
 		if !initYes {
 			if confirmErr := ui.ConfirmApply(
@@ -253,13 +256,15 @@ be inserted into an existing page using an idempotent marked block.`,
 		result, err := setup.Apply(cmd.Context(), resolved, setup.Dependencies{
 			Bootstrapper: client,
 			Runner: setup.CommandRunner{
-				Output: out, KeepLogs: initKeepLogs,
+				// Through the checklist's writer: an installer that prints
+				// under --verbose must not write over the step in progress.
+				Output: steps.Writer(), KeepLogs: initKeepLogs,
 			},
 			Writer:   setup.FileWriter{},
 			Secrets:  setup.CryptoSecretGenerator{},
 			Verifier: setup.SandboxVerifier{},
 			Emit: func(event setup.Event) {
-				printSetupEvent(out, sty.err, event)
+				printSetupEvent(steps, event)
 			},
 		})
 		if err != nil {
@@ -270,43 +275,48 @@ be inserted into an existing page using an idempotent marked block.`,
 		// The file list is the answer to "what did that just do to my repo?",
 		// so it gets a heading of its own rather than trailing the progress
 		// lines as an unlabelled block.
-		fmt.Fprintln(out, sty.err.Heading("Files"))
+		steps.Begin("Files")
 
 		if hasTarget(targets, scaffold.TargetClient) {
 			if result.Env.KeyAlreadySet {
-				fmt.Fprintln(out, sty.err.Note(result.Env.EnvFile+" already had REEVIT_API_KEY — left untouched"))
+				steps.Note(result.Env.EnvFile + " already had REEVIT_API_KEY — left untouched")
 			} else {
-				fmt.Fprintln(out, sty.err.Success(result.Env.EnvFile+" — REEVIT_API_KEY (test mode) + REEVIT_ORG_ID"))
+				steps.Pass(result.Env.EnvFile + " — REEVIT_API_KEY (test mode) + REEVIT_ORG_ID")
 			}
 		} else {
-			fmt.Fprintln(out, sty.err.Success(result.Env.EnvFile+" — REEVIT_ORG_ID"))
+			steps.Pass(result.Env.EnvFile + " — REEVIT_ORG_ID")
 		}
 
 		if result.Env.EnvExample != "" {
-			fmt.Fprintln(out, sty.err.Success(result.Env.EnvExample+" — placeholders added"))
+			steps.Pass(result.Env.EnvExample + " — placeholders added")
 		}
 
 		if result.Env.ClientKeyVar != "" {
-			fmt.Fprintln(out, sty.err.Success(fmt.Sprintf(
+			steps.Pass(fmt.Sprintf(
 				"%s — %s (browser-exposed, test mode)", result.Env.EnvFile, result.Env.ClientKeyVar,
-			)))
+			))
 		}
 
 		if result.Env.GitignoreNoted {
-			fmt.Fprintln(out, sty.err.Success(".gitignore — "+result.Env.EnvFile+" added"))
+			steps.Pass(".gitignore — " + result.Env.EnvFile + " added")
 		}
 
 		for _, f := range result.Files {
-			if f.Removed {
-				fmt.Fprintln(out, sty.err.Note(f.Path+" — removed stale generated file"))
-				printBackup(out, sty.err, f.BackupPath)
-			} else if f.Skipped {
-				fmt.Fprintln(out, sty.err.Note(f.Path+" exists — skipped"))
-			} else {
-				fmt.Fprintln(out, sty.err.Success(f.Path))
-				printBackup(out, sty.err, f.BackupPath)
+			switch {
+			case f.Removed:
+				steps.Note(f.Path + " — removed stale generated file")
+				noteBackup(steps, f.BackupPath)
+			case f.Skipped:
+				steps.Note(f.Path + " exists — skipped")
+			default:
+				steps.Pass(f.Path)
+				noteBackup(steps, f.BackupPath)
 			}
 		}
+
+		// Open, not folded: the file list is the answer to "what did that
+		// just do to my repo?".
+		steps.EndOpen()
 
 		for _, plan := range result.ShowCmds {
 			fmt.Fprintf(out, "\nInstall the SDK in your environment:\n%s\n", sty.err.Command(strings.Join(plan, " ")))
@@ -323,41 +333,39 @@ be inserted into an existing page using an idempotent marked block.`,
 // printBackup notes where the previous contents of an overwritten file went.
 // It is reassurance, not news — dim and indented under the file it belongs to,
 // so scanning the list for what changed is not interrupted by paths.
-func printBackup(out io.Writer, sty ui.Styler, path string) {
+func noteBackup(steps *ui.Steps, path string) {
 	if path == "" {
 		return
 	}
 
-	fmt.Fprintln(out, "  "+sty.Dim("backup: "+path))
+	steps.Detail("backup: " + path)
 }
 
 // printSetupEvent narrates setup.Apply. Every "running" line it prints is
 // answered by a "complete" line: an install of a large dependency tree can sit
 // for a minute, and a `→ Installing dependencies (pnpm)…` with nothing after it
-// is indistinguishable from a hang. There is no spinner and no cursor
-// rewriting — a scrollback that reads correctly in a CI log is worth more than
-// an animation, and stderr here is frequently redirected.
-func printSetupEvent(out io.Writer, sty ui.Styler, event setup.Event) {
+// is indistinguishable from a hang. In a log both lines are written, in order.
+// On a terminal the running line is the checklist's active line and the
+// complete line replaces it.
+func printSetupEvent(steps *ui.Steps, event setup.Event) {
 	switch {
 	case event.Stage == "bootstrap" && event.Status == "running":
-		fmt.Fprintln(out)
-		fmt.Fprintln(out, sty.Step("Configuring Reevit test mode…"))
+		steps.Working("Sandbox", "Configuring Reevit test mode…")
 	case event.Stage == "bootstrap" && event.Status == "complete":
-		fmt.Fprintln(out, sty.Success("Reevit test mode configured"))
+		steps.Finish("Sandbox", "Reevit test mode configured")
 	case event.Stage == "install" && event.Status == "running":
-		fmt.Fprintf(out, "%s\n", sty.Step(fmt.Sprintf(
-			"Installing dependencies (%s)…", installerName(event.Detail))))
+		steps.Working("Install", fmt.Sprintf("Installing dependencies (%s)…", installerName(event.Detail)))
 	case event.Stage == "install" && event.Status == "complete":
-		fmt.Fprintln(out, sty.Success(fmt.Sprintf(
-			"Dependencies installed (%s)", installerName(event.Detail))))
-
+		summary := fmt.Sprintf("Dependencies installed (%s)", installerName(event.Detail))
 		if event.LogPath != "" {
-			fmt.Fprintln(out, "  "+sty.Note("log retained at "+event.LogPath))
+			summary += " · log retained at " + event.LogPath
 		}
+
+		steps.Finish("Install", summary)
 	case event.Stage == "verify" && event.Status == "running":
-		fmt.Fprintln(out, sty.Step("Verifying project credentials against the sandbox…"))
+		steps.Working("Verify", "Verifying project credentials against the sandbox…")
 	case event.Stage == "verify" && event.Status == "complete":
-		fmt.Fprintln(out, sty.Success("Project credentials verified against the sandbox"))
+		steps.Finish("Verify", "Project credentials verified against the sandbox")
 	}
 }
 
@@ -480,7 +488,7 @@ func localOrigin(project scaffold.Project) string {
 	return ""
 }
 
-func printDetectedProject(out io.Writer, sty ui.Styler, project scaffold.Project) {
+func printDetectedProject(out io.Writer, sty ui.Styler, steps *ui.Steps, project scaffold.Project) {
 	parts := []string{displayFramework(project)}
 	if project.TypeScript {
 		parts = append(parts, "TypeScript")
@@ -503,7 +511,8 @@ func printDetectedProject(out io.Writer, sty ui.Styler, project scaffold.Project
 	if installer != "" {
 		parts = append(parts, installer)
 	}
-	fmt.Fprintf(out, "%s\n\nFound %s\n", sty.Heading("Reevit setup"), strings.Join(parts, " · "))
+	fmt.Fprintf(out, "%s\n\n", sty.Heading("Reevit setup"))
+	steps.Line("Project", strings.Join(parts, " · "))
 }
 
 func displayFramework(project scaffold.Project) string {
@@ -801,9 +810,22 @@ func printPlan(out io.Writer, sty ui.Styler, plan setup.Plan) error {
 	return printPlanOperations(out, sty, plan)
 }
 
-func printMutationPlan(out io.Writer, sty ui.Styler, plan setup.Plan) error {
-	fmt.Fprintln(out, sty.Heading("Setup plan:"))
-	return printPlanOperations(out, sty, plan)
+// printMutationPlan shows what is about to change, as the step the user
+// answers "Apply these changes?" about. It stays open: every row is something
+// that will happen to their project or their account.
+func printMutationPlan(steps *ui.Steps, plan setup.Plan) {
+	steps.Begin("Review")
+
+	for _, warning := range plan.Warnings {
+		steps.Warn(warning, "")
+	}
+
+	for _, operation := range plan.Operations {
+		steps.Plan(operation.Detail)
+		steps.Detail(operation.Reason)
+	}
+
+	steps.EndOpen()
 }
 
 func printPlanOperations(out io.Writer, sty ui.Styler, plan setup.Plan) error {

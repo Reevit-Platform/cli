@@ -1,3 +1,39 @@
+# Unreleased
+
+The output of `init`, `doctor`, `login` and `trigger` is now a checklist. A
+step that went well is one line. A step with a warning or a failure stays open
+and lists only the rows to fix, each with the command that fixes it:
+
+```
+✓ Credentials     API key configured (test mode) · key authenticates
+✗ Project         nextjs project
+│  ✗ project manifest is missing
+│    → reevit init
+```
+
+On a terminal the step in progress shows on one line that is replaced by its
+result. Piped output, `NO_COLOR`, `--no-color` and accessible mode get the same
+lines with no escape sequences. `--json` documents and `--quiet` output are
+unchanged, byte for byte.
+
+`reevit trigger` with no event asks which one to fire. Without a terminal it is
+still a usage error.
+
+Security:
+
+- The API URL (`REEVIT_API_URL`, or `base_url` in the config file) must be
+  `https`. Plain `http` is accepted for `localhost` only. A URL with a
+  username, password, query string or fragment is refused.
+- The CLI no longer follows a redirect from the API.
+- `reevit listen --forward-to` must point at this machine. Pass
+  `--allow-remote` to send signed events anywhere else.
+- Saving the config file sets it to owner-only (0600) even when the file
+  already existed with wider permissions.
+- `reevit login --help` shows `--key -` for live keys.
+
+Breaking for scripts that read stderr: the human-readable lines changed. Use
+`--json`.
+
 # 0.7.3 — 2026-11-24
 
 `reevit listen` stops when the API keeps refusing the key. A revoked or

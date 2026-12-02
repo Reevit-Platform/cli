@@ -232,7 +232,7 @@ reevit init \
 | `reevit init` | Detect, provision, install, configure, generate, and verify sandbox access |
 | `reevit doctor` | Check credentials, env wiring, SDKs, generated files, checkout routes, and webhook behavior |
 | `reevit payments list` | Inspect recent payments in the current mode |
-| `reevit trigger <event>` | Create a real simulator payment for a test outcome |
+| `reevit trigger [event]` | Create a real simulator payment for a test outcome. Without an event it asks which one |
 | `reevit listen --forward-to <url>` | Stream and sign test events for a local endpoint |
 | `reevit completion <shell>` | Print a completion script for bash, zsh, fish, or PowerShell |
 

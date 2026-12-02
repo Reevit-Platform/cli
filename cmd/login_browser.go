@@ -56,7 +56,7 @@ func browserLogin(cmd *cobra.Command, openBrowser bool) error {
 		return err
 	}
 
-	httpc := &http.Client{Timeout: 30 * time.Second}
+	httpc := &http.Client{Timeout: 30 * time.Second, CheckRedirect: api.NoRedirect}
 	ctx := cmd.Context()
 
 	hostname, _ := os.Hostname()
@@ -93,14 +93,29 @@ func browserLogin(cmd *cobra.Command, openBrowser bool) error {
 		}
 	}
 
-	fmt.Fprint(progress, sty.Pending("Waiting for approval"))
+	steps := stepsOf(cmd, out, sty)
+	defer steps.Close()
 
-	result, err := pollPairing(ctx, httpc, cfg.BaseURL, start, progress)
+	// One line that says the CLI is waiting. On a terminal it is the
+	// checklist's active line; in a log it is a line of dots, one per poll, so
+	// a transcript still shows that time passed.
+	dots := progress
+	if steps.Live() {
+		dots = io.Discard
+
+		steps.Working("Approve", "Waiting for approval in your browser…")
+	} else {
+		fmt.Fprint(progress, sty.Pending("Waiting for approval"))
+	}
+
+	result, err := pollPairing(ctx, httpc, cfg.BaseURL, start, dots)
 
 	// Close the line of progress dots however polling ended. The dots and the
 	// error now share stderr, so without this the failure reads
 	// "Waiting for approval.error: …".
-	fmt.Fprintln(progress)
+	if !steps.Live() {
+		fmt.Fprintln(progress)
+	}
 
 	if err != nil {
 		return err
@@ -140,10 +155,14 @@ func browserLogin(cmd *cobra.Command, openBrowser bool) error {
 		orgName = "your organization"
 	}
 
-	fmt.Fprintln(progress)
-	fmt.Fprintln(progress, sty.Success(fmt.Sprintf("Logged in to %s as %s", orgName, result.APIKey.Name)))
-	fmt.Fprintln(progress, "  "+sty.Note(keyDescription(saved.Mode, result.APIKey.Scopes)))
-	fmt.Fprintln(progress, "  "+sty.Note("saved to "+shortenHome(p)))
+	if !steps.Live() {
+		fmt.Fprintln(progress)
+	}
+
+	steps.Finish("Approve", "approved in the dashboard")
+	steps.Line("Account", fmt.Sprintf("%s as %s", orgName, result.APIKey.Name))
+	steps.Line("Key", keyDescription(saved.Mode, result.APIKey.Scopes))
+	steps.Line("Saved", shortenHome(p))
 
 	// `reevit init` calls this same flow when it finds no credential; telling
 	// the user to go and run init in the middle of an init run would be

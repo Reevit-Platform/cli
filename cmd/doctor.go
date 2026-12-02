@@ -98,12 +98,23 @@ type doctorResult struct {
 	// silences a fail or a warn: --quiet asks for less narration, not for
 	// less truth.
 	quiet bool
+
+	// steps renders the run as a checklist: a section that passed folds to one
+	// line, one that did not shows the rows to fix. Nil in the unit tests,
+	// which exercise single checks and read each line as it is written.
+	steps *ui.Steps
 }
 
 // section starts a new group. The heading prints for a human; the group is
 // what the JSON is organised by.
 func (r *doctorResult) section(out io.Writer, name string) {
 	r.sections = append(r.sections, doctorSection{Name: name})
+
+	if r.steps != nil {
+		r.steps.Begin(name)
+
+		return
+	}
 
 	if !r.quiet {
 		fmt.Fprintln(out, r.sty.Heading(name))
@@ -136,6 +147,12 @@ func (r *doctorResult) pass(out io.Writer, format string, args ...any) {
 	message := fmt.Sprintf(format, args...)
 	r.record("pass", "", message)
 
+	if r.steps != nil {
+		r.steps.Pass(message)
+
+		return
+	}
+
 	if !r.quiet {
 		fmt.Fprintln(out, "  "+r.sty.Success(message))
 	}
@@ -164,6 +181,12 @@ func (r *doctorResult) failr(out io.Writer, remedy, format string, args ...any) 
 	message := fmt.Sprintf(format, args...)
 	r.record("fail", remedy, message)
 
+	if r.steps != nil {
+		r.steps.Fail(message, remedy)
+
+		return
+	}
+
 	fmt.Fprintln(out, "  "+r.sty.Failure(message))
 	r.printRemedy(out, remedy)
 }
@@ -174,6 +197,12 @@ func (r *doctorResult) warnr(out io.Writer, remedy, format string, args ...any) 
 
 	message := fmt.Sprintf(format, args...)
 	r.record("warn", remedy, message)
+
+	if r.steps != nil {
+		r.steps.Warn(message, remedy)
+
+		return
+	}
 
 	fmt.Fprintln(out, "  "+r.sty.Warning(message))
 	r.printRemedy(out, remedy)
@@ -194,6 +223,12 @@ func (r *doctorResult) printRemedy(out io.Writer, remedy string) {
 // remedies as commands to run, and "connection refused" is not one.
 func (r *doctorResult) note(out io.Writer, text string) {
 	r.attachDetail(text)
+
+	if r.steps != nil {
+		r.steps.Detail(text)
+
+		return
+	}
 
 	fmt.Fprintln(out, "    "+r.sty.Dim(text))
 }
@@ -249,7 +284,12 @@ command.`,
 			out = io.Discard
 		}
 
-		res := &doctorResult{sty: sty, quiet: quiet}
+		res := &doctorResult{sty: sty, quiet: quiet, steps: stepsOf(cmd, out, sty)}
+
+		// Whatever ends the run, the step in progress is written out first:
+		// an error returned from here must not land on top of the active line,
+		// and the rows already decided are still the diagnosis.
+		defer res.steps.Close()
 
 		// --- 1. CLI credentials ---
 		res.section(out, "Credentials")
@@ -503,6 +543,10 @@ command.`,
 // a repeated summary call; now a machine waiting on stdout would have got
 // nothing at all from the one run where the diagnosis is most obvious.
 func finishDoctor(cmd *cobra.Command, out io.Writer, res *doctorResult) error {
+	if res.steps != nil {
+		res.steps.End()
+	}
+
 	strict := doctorStrict || runningInCI()
 	failed := res.failures > 0 || (strict && res.warnings > 0)
 

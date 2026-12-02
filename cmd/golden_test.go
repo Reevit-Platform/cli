@@ -313,7 +313,7 @@ func resetFlags() {
 	loginKey, loginManual, loginNoBrowser = "", false, false
 	paymentsStatus, paymentsLimit = "", 20
 	doctorWebhookURL, doctorAppURL, doctorE2E, doctorStrict = "", "", false, false
-	listenForwardTo, listenSecret = "", ""
+	listenForwardTo, listenSecret, listenAllowRemote = "", "", false
 	triggerCurrency, triggerAmountOv = "GHS", 0
 
 	initTargets, initYes, initDryRun = nil, false, false
@@ -879,7 +879,7 @@ func TestGoldenStreamsAreSeparate(t *testing.T) {
 			t.Errorf("stdout = %q, want empty", got)
 		}
 
-		if got := readGolden(t, "login-key-saved.stderr"); !strings.Contains(got, "saved to <CONFIG>") {
+		if got := readGolden(t, "login-key-saved.stderr"); !strings.Contains(got, "Saved           <CONFIG>") {
 			t.Errorf("stderr = %q, want the saved-to confirmation", got)
 		}
 	})
@@ -983,7 +983,7 @@ func TestGoldenStreamsAreSeparate(t *testing.T) {
 			t.Errorf("stderr = %q, want the api.Client wrapper stripped from the cause", got)
 		}
 
-		if !strings.Contains(got, "! could not reach the API to verify the key\n    dial tcp") {
+		if !strings.Contains(got, "!  could not reach the API to verify the key\n|      dial tcp") {
 			t.Errorf("stderr = %q, want the cause on its own dim line under the warning", got)
 		}
 	})
